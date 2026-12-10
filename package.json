@@ -1,0 +1,20 @@
+{
+  "name": "agentlanes",
+  "version": "0.1.0",
+  "description": "Give every git worktree (and every AI coding agent) its own ports, .env files and database copy. Zero config, zero dependencies.",
+  "type": "module",
+  "bin": {
+    "agentlanes": "bin/agentlanes.js",
+    "lanes": "bin/agentlanes.js"
+  },
+  "files": ["bin", "src", "README.md", "LICENSE"],
+  "engines": { "node": ">=18.17" },
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": ["git", "worktree", "ai-agents", "claude-code", "codex", "cursor", "parallel", "ports", "dotenv", "postgres", "sqlite", "dev-environment", "cli"],
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/Momik-jpg/agentlanes.git" },
+  "homepage": "https://github.com/Momik-jpg/agentlanes#readme",
+  "bugs": "https://github.com/Momik-jpg/agentlanes/issues"
+}
