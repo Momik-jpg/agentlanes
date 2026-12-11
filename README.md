@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://github.com/Momik-jpg/agentlanes/actions/workflows/ci.yml"><img src="https://github.com/Momik-jpg/agentlanes/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://www.npmjs.com/package/agentlanes"><img src="https://img.shields.io/npm/v/agentlanes.svg" alt="npm"></a>
+  <img src="https://img.shields.io/github/package-json/v/Momik-jpg/agentlanes?label=version" alt="version">
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="zero dependencies">
   <img src="https://img.shields.io/badge/node-%E2%89%A518-blue" alt="node 18+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT"></a>
@@ -45,10 +45,11 @@ You start three coding agents (Claude Code, Codex, Cursor, ...) in three git wor
 ## Try it in 30 seconds
 
 ```sh
-npx agentlanes demo            # creates ./agentlanes-demo, a tiny web + api + SQLite app
+npm install -g github:Momik-jpg/agentlanes
+agentlanes demo               # creates ./agentlanes-demo, a tiny web + api + SQLite app
 cd agentlanes-demo
-npx agentlanes new feat-a      # a lane: own worktree, ports, .env and database
-npx agentlanes run feat-a -- npm start
+agentlanes new feat-a         # a lane: own worktree, ports, .env and database
+agentlanes run feat-a -- npm start
 ```
 
 Open http://localhost:4100. Run `npm start` in the main folder too, and both copies run side by side on :3000 and :4100, each with its own data. (The demo app needs Node 22.5+; agentlanes itself works on Node 18+.)
@@ -56,10 +57,10 @@ Open http://localhost:4100. Run `npm start` in the main folder too, and both cop
 ## Install
 
 ```sh
-npm install -g agentlanes
-# or straight from GitHub:
 npm install -g github:Momik-jpg/agentlanes
 ```
+
+(An npm release, `npm install -g agentlanes`, is coming soon.)
 
 Check your setup any time with `agentlanes doctor`.
 
