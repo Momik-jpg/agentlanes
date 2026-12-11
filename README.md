@@ -1,4 +1,5 @@
-<h1 align="center">🛣️ agentlanes</h1>
+<p align="center"><img src="docs/logo.svg" width="88" alt=""></p>
+<h1 align="center">agentlanes</h1>
 
 <p align="center">
   <b>Run several coding agents on one repo without them stepping on each other.</b><br>
@@ -152,8 +153,11 @@ Start servers with `agentlanes run -- <command>`. `agentlanes info` shows this w
 | `agentlanes init` | write an `agentlanes.json` with the defaults |
 | `agentlanes demo [dir]` | create the demo app to play with |
 | `agentlanes doctor` | check git, node, psql and the lane registry |
+| `agentlanes completion <shell>` | tab completion for bash, zsh or fish |
 
-`[name]` defaults to the lane you are standing in. `lanes` works as a short alias.
+`[name]` defaults to the lane you are standing in. `lanes` works as a short alias. Every command has examples: `agentlanes new --help`.
+
+**Tab completion:** `agentlanes completion bash >> ~/.bashrc` (or `zsh >> ~/.zshrc`, `fish > ~/.config/fish/completions/agentlanes.fish`). Lane names complete too.
 
 ## Configuration (optional)
 
@@ -236,7 +240,7 @@ agentlanes aims to be the smallest one: no Docker, no daemon, no dependencies, a
 - [ ] Local `https://<lane>.localhost` proxy
 - [ ] Windows CI
 
-Ideas and PRs welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). If agentlanes saves you a port collision, a ⭐ helps others find it.
+Ideas and PRs welcome, see [CONTRIBUTING.md](CONTRIBUTING.md) and the [changelog](CHANGELOG.md). If agentlanes saves you a port collision, a ⭐ helps others find it.
 
 ## License
 

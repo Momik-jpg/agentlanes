@@ -1,0 +1,13 @@
+name: Feature request
+description: Suggest an idea for agentlanes
+labels: [enhancement]
+body:
+  - type: textarea
+    attributes:
+      label: What problem would this solve?
+      description: Describe your setup (stack, agent, database) and what gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: What would you like agentlanes to do?

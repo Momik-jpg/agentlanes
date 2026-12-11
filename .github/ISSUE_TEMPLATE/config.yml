@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or idea to discuss
+    url: https://github.com/Momik-jpg/agentlanes/discussions
+    about: Ask and share ideas in Discussions

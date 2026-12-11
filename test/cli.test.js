@@ -142,3 +142,13 @@ test('demo creates a runnable repo, unknown commands get a suggestion', { skip: 
   assert.match(typo.err, /Did you mean `agentlanes new`/);
   assert.match(cli(shop, home, []).out, /\ba\b.*4100/);
 });
+
+test('per-command help and shell completion', () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agentlanes-help-')));
+  const home = path.join(root, 'home');
+  assert.match(cli(root, home, ['new', '--help']).out, /--dry-run/);
+  assert.match(cli(root, home, ['help', 'rm']).out, /--delete-branch/);
+  for (const sh of ['bash', 'zsh', 'fish']) assert.match(cli(root, home, ['completion', sh]).out, /agentlanes/);
+  const bash = cli(root, home, ['completion', 'bash']).out;
+  assert.equal(spawnSync('bash', ['-n'], { input: bash }).status, 0);
+});

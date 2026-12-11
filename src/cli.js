@@ -25,6 +25,9 @@ ${C.bold('Usage')}
   agentlanes init                  write an agentlanes.json with the defaults
   agentlanes demo [dir]            create a small demo repo to try agentlanes on
   agentlanes doctor                check git, node, psql and free ports
+  agentlanes completion bash|zsh|fish   tab completion for your shell
+
+Run \`agentlanes <command> --help\` for examples.
   agentlanes hook claude-create    Claude Code WorktreeCreate hook (reads JSON on stdin)
   agentlanes hook claude-remove    Claude Code WorktreeRemove hook
 
@@ -119,7 +122,8 @@ export async function main(argv) {
   const [cmd, ...pos] = args._;
   const log = (m) => process.stderr.write(C.dim(`  ${m}\n`));
   if (args.flags.version) return console.log(VERSION);
-  if (args.flags.help || cmd === 'help') return console.log(HELP);
+  if (cmd === 'help' && pos[0]) return console.log(commandHelp(pos[0]) || HELP);
+  if (args.flags.help || cmd === 'help') return console.log((cmd && commandHelp(cmd)) || HELP);
   if (!cmd) return overview();
 
   switch (cmd) {
@@ -158,6 +162,7 @@ export async function main(argv) {
       }
       lanes = [...lanes].sort((a, b) => a.index - b.index);
       if (args.flags.json) return console.log(JSON.stringify(lanes, null, 2));
+      if (args.flags.names) return lanes.forEach((l) => console.log(l.name));
       if (!lanes.length) return console.log('No lanes yet. Create one with: agentlanes new <name>');
       const rows = [['NAME', 'PORTS', 'BRANCH', 'DATA', 'PATH'].map(C.dim)];
       for (const l of lanes) {
@@ -230,6 +235,8 @@ export async function main(argv) {
       return hook(pos[0], log);
     case 'demo':
       return demo(pos[0]);
+    case 'completion':
+      return completion(pos[0]);
     case 'doctor':
       return doctor();
     default: {
@@ -305,7 +312,7 @@ async function hook(kind, log) {
   throw new LaneError('Usage: agentlanes hook claude-create|claude-remove');
 }
 
-const COMMANDS = ['new', 'adopt', 'ls', 'info', 'env', 'run', 'path', 'rm', 'prune', 'init', 'demo', 'doctor', 'hook', 'help'];
+const COMMANDS = ['new', 'adopt', 'ls', 'info', 'env', 'run', 'path', 'rm', 'prune', 'init', 'demo', 'doctor', 'completion', 'hook', 'help'];
 
 function distance(a, b) {
   const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
@@ -395,5 +402,85 @@ function doctor() {
   const missing = reg.lanes.filter((l) => !fs.existsSync(l.path)).length;
   check('registry', missing === 0, `${reg.lanes.length} lane(s)${missing ? `, ${missing} missing - run \`agentlanes prune\`` : ''}`);
   console.log(rows.join('\n'));
+  return 0;
+}
+
+const CMD_HELP = {
+  new: ['agentlanes new <name> [options]', 'Create a lane: worktree, branch, ports, .env files and database.', [
+    ['--base <ref>', 'start the branch from <ref> instead of HEAD'],
+    ['--branch <b>', 'branch name (default: the lane name)'],
+    ['--run <cmd>', 'run a command in the new lane, e.g. an agent'],
+    ['--dry-run', 'show what would happen, change nothing'],
+    ['--no-setup', 'skip the "setup" commands from agentlanes.json'],
+    ['--json', 'print the lane as JSON'],
+  ], ['agentlanes new feat-login --dry-run', 'agentlanes new feat-login', 'agentlanes new fix-cart --base main --run "claude"']],
+  adopt: ['agentlanes adopt [name]', 'Set up the worktree you are standing in (made by Cursor, Codex, Conductor, ...). Safe to run twice.', [
+    ['--quiet', 'print nothing if the lane already exists'],
+  ], ['cd .cursor/worktrees/abc && agentlanes adopt']],
+  ls: ['agentlanes ls [options]', 'List the lanes of this repository.', [['--all', 'lanes of every repository'], ['--json', 'machine readable']], ['agentlanes ls', 'agentlanes ls --all']],
+  info: ['agentlanes info [name] [--json]', 'Show ports, databases and path of a lane (default: the one you are in).', [], ['agentlanes info', 'agentlanes info feat-login --json']],
+  env: ['agentlanes env [name]', 'Print the lane variables as shell exports.', [], ['eval "$(agentlanes env feat-login)"']],
+  run: ['agentlanes run [name] -- <command>', 'Run a command with LANE_NAME, LANE_PORT, PORT, ... set.', [], ['agentlanes run -- npm run dev', 'agentlanes run feat-login -- pytest']],
+  path: ['agentlanes path <name>', 'Print the folder of a lane.', [], ['cd "$(agentlanes path feat-login)"']],
+  rm: ['agentlanes rm [name] [options]', 'Remove a lane: worktree, lane database and port block.', [
+    ['--force', 'also when the worktree has uncommitted changes'],
+    ['--delete-branch', 'delete the branch too'],
+    ['--keep-db', 'keep the lane database'],
+    ['--worktree', 'also delete an adopted worktree'],
+  ], ['agentlanes rm feat-login', 'agentlanes rm fix-cart --delete-branch']],
+  prune: ['agentlanes prune [--drop-db]', 'Forget lanes whose folder was deleted by hand.', [['--drop-db', 'also drop their Postgres databases']], ['agentlanes prune']],
+  init: ['agentlanes init', 'Write agentlanes.json with the default settings to the repository root.', [], ['agentlanes init']],
+  demo: ['agentlanes demo [dir]', 'Create a small demo app (web + api + SQLite) as a git repo to try agentlanes on.', [], ['agentlanes demo && cd agentlanes-demo']],
+  doctor: ['agentlanes doctor', 'Check git, node, psql, config and the lane registry.', [], ['agentlanes doctor']],
+  completion: ['agentlanes completion <bash|zsh|fish>', 'Print a tab completion script for your shell.', [], [
+    'agentlanes completion bash >> ~/.bashrc', 'agentlanes completion zsh >> ~/.zshrc', 'agentlanes completion fish > ~/.config/fish/completions/agentlanes.fish']],
+  hook: ['agentlanes hook <claude-create|claude-remove>', 'Claude Code WorktreeCreate / WorktreeRemove hooks. They read JSON on stdin.', [], ['see README: "Use it with your agent"']],
+};
+CMD_HELP.list = CMD_HELP.ls; CMD_HELP.create = CMD_HELP.new; CMD_HELP.remove = CMD_HELP.rm; CMD_HELP.exec = CMD_HELP.run;
+
+function commandHelp(cmd) {
+  const h = CMD_HELP[cmd];
+  if (!h) return null;
+  const [usage, about, opts, examples] = h;
+  const lines = [`${C.bold('Usage')}  ${usage}`, '', about];
+  if (opts.length) {
+    lines.push('', C.bold('Options'));
+    for (const [o, d] of opts) lines.push(`  ${o.padEnd(16)} ${C.dim(d)}`);
+  }
+  lines.push('', C.bold('Examples'));
+  for (const e of examples) lines.push(`  ${C.cyan(e)}`);
+  return lines.join('\n');
+}
+
+function completion(shell) {
+  const cmds = COMMANDS.filter((c) => c !== 'help').join(' ');
+  const laneCmds = 'info env run path rm';
+  const scripts = {
+    bash: `# agentlanes bash completion
+_agentlanes() {
+  local cur=\${COMP_WORDS[COMP_CWORD]}
+  if [ "$COMP_CWORD" -eq 1 ]; then
+    COMPREPLY=( $(compgen -W "${cmds}" -- "$cur") )
+  elif [[ " ${laneCmds} " == *" \${COMP_WORDS[1]} "* ]] && [ "$COMP_CWORD" -eq 2 ]; then
+    COMPREPLY=( $(compgen -W "$(agentlanes ls --names 2>/dev/null)" -- "$cur") )
+  fi
+}
+complete -F _agentlanes agentlanes lanes`,
+    zsh: `# agentlanes zsh completion
+_agentlanes() {
+  if (( CURRENT == 2 )); then
+    compadd ${cmds}
+  elif (( CURRENT == 3 )) && [[ " ${laneCmds} " == *" $words[2] "* ]]; then
+    compadd $(agentlanes ls --names 2>/dev/null)
+  fi
+}
+compdef _agentlanes agentlanes lanes`,
+    fish: `# agentlanes fish completion
+complete -c agentlanes -f
+complete -c agentlanes -n "__fish_use_subcommand" -a "${cmds}"
+complete -c agentlanes -n "__fish_seen_subcommand_from ${laneCmds}" -a "(agentlanes ls --names 2>/dev/null)"`,
+  };
+  if (!scripts[shell]) throw new LaneError('Usage: agentlanes completion <bash|zsh|fish>');
+  console.log(scripts[shell]);
   return 0;
 }
