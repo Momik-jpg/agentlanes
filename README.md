@@ -50,8 +50,10 @@ npm install -g github:Momik-jpg/agentlanes
 agentlanes demo               # creates ./agentlanes-demo, a tiny web + api + SQLite app
 cd agentlanes-demo
 agentlanes new feat-a         # a lane: own worktree, ports, .env and database
-agentlanes run feat-a -- npm start
+agentlanes run feat-a '--' npm start
 ```
+
+Keep the quotes around `--` in PowerShell so agentlanes receives the command separator.
 
 Open http://localhost:4100. Run `npm start` in the main folder too, and both copies run side by side on :3000 and :4100, each with its own data. (The demo app needs Node 22.5+; agentlanes itself works on Node 18+.)
 
