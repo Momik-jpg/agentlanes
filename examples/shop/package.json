@@ -1,0 +1,9 @@
+{
+  "name": "agentlanes-demo-shop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "seed": "node --no-warnings seed.js",
+    "start": "node --no-warnings --env-file=.env server.js"
+  }
+}

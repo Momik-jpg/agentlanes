@@ -1,0 +1,20 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: What did you run, what did you expect, what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: agentlanes doctor
+      description: Output of `agentlanes doctor`
+      render: text
+  - type: textarea
+    attributes:
+      label: Dry run
+      description: Output of `agentlanes new <name> --dry-run` (remove secrets!)
+      render: text

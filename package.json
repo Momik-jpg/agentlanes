@@ -7,7 +7,7 @@
     "agentlanes": "bin/agentlanes.js",
     "lanes": "bin/agentlanes.js"
   },
-  "files": ["bin", "src", "README.md", "LICENSE"],
+  "files": ["bin", "src", "examples", "README.md", "LICENSE"],
   "engines": { "node": ">=18.17" },
   "scripts": {
     "test": "node --test"

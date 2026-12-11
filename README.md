@@ -1,71 +1,108 @@
-<h1 align="center">agentlanes</h1>
+<h1 align="center">🛣️ agentlanes</h1>
 
 <p align="center">
-  <b>Git worktrees isolate your files. agentlanes isolates everything else.</b><br>
-  One command gives each worktree, and each AI coding agent working in it, its own ports, <code>.env</code> files and database.
+  <b>Run several coding agents on one repo without them stepping on each other.</b><br>
+  Git worktrees isolate your files. agentlanes isolates everything else:<br>
+  ports, <code>.env</code> files and databases, one lane per worktree.
 </p>
 
 <p align="center">
   <a href="https://github.com/Momik-jpg/agentlanes/actions/workflows/ci.yml"><img src="https://github.com/Momik-jpg/agentlanes/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://www.npmjs.com/package/agentlanes"><img src="https://img.shields.io/npm/v/agentlanes.svg" alt="npm"></a>
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="zero dependencies">
+  <img src="https://img.shields.io/badge/node-%E2%89%A518-blue" alt="node 18+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT"></a>
 </p>
 
-<p align="center"><img src="docs/demo.svg" alt="agentlanes demo" width="860"></p>
+<p align="center">
+  <img src="docs/demo.gif" alt="Demo: two lanes run the same app side by side on different ports with separate databases" width="880">
+</p>
 
-## The problem
+<p align="center">
+  <a href="#try-it-in-30-seconds">Try it</a> ·
+  <a href="#use-it-in-your-project">Use it</a> ·
+  <a href="#use-it-with-your-agent">Agents</a> ·
+  <a href="#commands">Commands</a> ·
+  <a href="#configuration-optional">Config</a> ·
+  <a href="#faq">FAQ</a>
+</p>
+
+---
+
+## Why
 
 You start three coding agents (Claude Code, Codex, Cursor, ...) in three git worktrees. Then:
 
-- the second `npm run dev` dies with `EADDRINUSE :3000`
-- the new worktree has no `.env`, so nothing boots at all
-- agent A runs a migration, agent B's tests start failing, because they share one database
-- `NEXT_PUBLIC_API_URL=http://localhost:3001` still points at *another* agent's API
+| Problem | What you see |
+|---|---|
+| 💥 Port collision | the second `npm run dev` dies with `EADDRINUSE :3000` |
+| 🕳️ Missing secrets | the new worktree has no `.env`, nothing boots |
+| 🧨 Shared database | agent A runs a migration, agent B's tests start failing |
+| 🔀 Crossed wires | `API_URL=http://localhost:3001` points at *another agent's* API |
 
-`agentlanes` fixes all four with one command and no config.
+**agentlanes fixes all four with one command and no config.**
 
-## Quick start
+## Try it in 30 seconds
 
 ```sh
-npm i -g agentlanes        # or: npx agentlanes ...   (Node 18+, no dependencies)
+npx agentlanes demo            # creates ./agentlanes-demo, a tiny web + api + SQLite app
+cd agentlanes-demo
+npx agentlanes new feat-a      # a lane: own worktree, ports, .env and database
+npx agentlanes run feat-a -- npm start
+```
 
+Open http://localhost:4100. Run `npm start` in the main folder too, and both copies run side by side on :3000 and :4100, each with its own data. (The demo app needs Node 22.5+; agentlanes itself works on Node 18+.)
+
+## Install
+
+```sh
+npm install -g agentlanes
+# or straight from GitHub:
+npm install -g github:Momik-jpg/agentlanes
+```
+
+Check your setup any time with `agentlanes doctor`.
+
+## Use it in your project
+
+**1. Create a lane** for each task or agent. See what would happen first with `--dry-run`:
+
+```sh
 cd ~/code/shop
-agentlanes new feat/login  # worktree + ports + .env + database, ready to run
-cd ../shop.lanes/feat-login
-agentlanes run -- npm run dev     # PORT=4100, API on 4101, own database
+agentlanes new feat-login --dry-run
+agentlanes new feat-login
 ```
 
-Start an agent directly in a fresh lane:
+**2. Work in it.** Start your dev server through `agentlanes run`, or start an agent right away:
 
 ```sh
-agentlanes new fix-cart --run "claude"
-agentlanes new refactor-db --run "codex"
+agentlanes run feat-login -- npm run dev     # PORT=4100, API on 4101, own database
+agentlanes new fix-cart --run "claude"       # new lane + agent in one go
 ```
 
-When the work is merged:
+**3. Clean up** when the work is merged:
 
 ```sh
-agentlanes rm fix-cart --delete-branch   # removes worktree, drops the lane database, frees ports
+agentlanes rm fix-cart --delete-branch       # worktree, lane database and ports are gone
 ```
+
+Typing `agentlanes` on its own shows the lanes of the repo you are in.
 
 ## What a lane gets
 
-| | What happens | How |
-|---|---|---|
-| **Worktree** | `git worktree add ../shop.lanes/<name>` on a new branch | plain git |
-| **Ports** | a block of 10 free ports (lane 1: 4100-4109, lane 2: 4110-4119, ...) | checked against a machine-wide registry *and* the OS |
-| **.env files** | every untracked `.env*` file in the repo (monorepos too) is copied | `.env.example` and friends are skipped |
-| **Port rewriting** | `PORT=3000`, `API_PORT=3001`, `http://localhost:3001/api`, `127.0.0.1:5173` ... are all moved into the lane's block, **consistently across files** | so the web app still finds *its own* API |
-| **Postgres** | `DATABASE_URL=.../shop` becomes `.../shop_lane_fix_cart`, a full clone | `CREATE DATABASE ... TEMPLATE` (instant), falls back to `pg_dump \| psql` while your dev server holds connections |
-| **Redis** | `redis://localhost:6379/0` becomes `/1`, `/2`, ... | logical databases, no extra server |
-| **SQLite** | untracked `*.db`, `*.sqlite` files are copied (with `-wal`) | |
-| **Env vars** | `LANE_NAME`, `LANE_INDEX`, `LANE_PORT`, `LANE_PORTS`, `PORT` | via `agentlanes run` / `agentlanes env` |
-| **Setup** | your `setup` commands (`npm ci`, `prisma migrate deploy`, ...) run inside the lane | |
+| | What happens |
+|---|---|
+| 🌳 **Worktree** | `git worktree add ../shop.lanes/<name>` on a new branch |
+| 🔌 **Ports** | a block of 10 free ports (lane 1: 4100-4109, lane 2: 4110-4119, ...), checked against all lanes on the machine *and* the OS |
+| 📄 **.env files** | every untracked `.env*` file in the repo is copied, also in monorepo subfolders (`.env.example` and friends are skipped) |
+| ✏️ **Port rewriting** | `PORT=3000`, `API_PORT=3001`, `http://localhost:3001/api`, `127.0.0.1:5173` ... all move into the lane's block, **consistently across files**, so the web app still finds *its own* API |
+| 🐘 **Postgres** | `DATABASE_URL=.../shop` becomes `.../shop_lane_fix_cart`, a full copy of your dev data |
+| 🟥 **Redis** | `redis://localhost:6379/0` becomes `/1`, `/2`, ... |
+| 🗃️ **SQLite** | untracked `*.db` / `*.sqlite` files are copied |
+| 🏷️ **Variables** | `LANE_NAME`, `LANE_INDEX`, `LANE_PORT`, `LANE_PORTS`, `PORT` inside `agentlanes run` |
+| 🛠️ **Setup** | your `setup` commands (`npm ci`, `prisma migrate deploy`, ...) run inside the new lane |
 
-Shared infrastructure ports (Postgres 5432, Redis 6379, MySQL, Mongo, Kafka, ...) are deliberately **not** remapped: the lane gets its own *database* on the same server instead of a second server.
-
-Nothing in your main checkout is touched.
+Your main checkout is never touched. Shared servers (Postgres 5432, Redis 6379, MySQL, Mongo, Kafka, ...) keep their port: the lane gets its own *database* on the same server instead of a second server.
 
 ## Use it with your agent
 
@@ -82,19 +119,17 @@ Claude Code can call agentlanes every time it creates a worktree (`claude --work
 }
 ```
 
-`claude-create` creates the lane and prints its path, which is what Claude Code expects. `claude-remove` drops the lane database and deletes the branch only if it is already merged.
+### Cursor, Codex, Conductor and other tools that make their own worktrees
 
-### Cursor, Codex, Conductor, anything else that makes its own worktrees
-
-Run `agentlanes adopt` inside the worktree. It sets up ports, env files and database for the worktree you are in and is safe to run again. For Cursor's parallel agents, put it in `.cursor/worktrees.json`:
+Run `agentlanes adopt` inside the worktree. It sets up ports, env files and database for the worktree you are in and is safe to run twice. For Cursor's parallel agents, put it in `.cursor/worktrees.json`:
 
 ```json
 { "setup-worktree": ["agentlanes adopt"] }
 ```
 
-### Tell the agent where it lives
+### Tell the agent about it
 
-Agents read `AGENTS.md` / `CLAUDE.md`. One line is enough:
+Add one line to `AGENTS.md` (or your agent's instructions file):
 
 ```md
 Start servers with `agentlanes run -- <command>`. `agentlanes info` shows this worktree's ports and database.
@@ -102,26 +137,26 @@ Start servers with `agentlanes run -- <command>`. `agentlanes info` shows this w
 
 ## Commands
 
-```
-agentlanes new <name> [--base <ref>] [--branch <b>] [--run <cmd>] [--dry-run] [--no-setup]
-agentlanes adopt [name]          set up the worktree you are in
-agentlanes ls [--all] [--json]   list lanes (this repo, or all repos)
-agentlanes info [name] [--json]  ports, databases and path of a lane
-agentlanes env [name]            print the lane's variables as shell exports
-agentlanes run [name] -- <cmd>   run a command with the lane's variables
-agentlanes path <name>           cd "$(agentlanes path fix-cart)"
-agentlanes rm [name] [--force] [--delete-branch] [--keep-db]
-agentlanes prune [--drop-db]     forget lanes whose directory was deleted by hand
-agentlanes init                  write agentlanes.json with the defaults
-```
+| Command | What it does |
+|---|---|
+| `agentlanes new <name>` | create a lane. Options: `--base <ref>`, `--branch <b>`, `--run <cmd>`, `--dry-run`, `--no-setup` |
+| `agentlanes adopt [name]` | turn the worktree you are in into a lane |
+| `agentlanes ls` | list lanes of this repo (`--all` for every repo, `--json`) |
+| `agentlanes info [name]` | ports, databases and path of a lane (`--json`) |
+| `agentlanes run [name] -- <cmd>` | run a command with the lane's variables |
+| `agentlanes env [name]` | print the lane's variables as `export` lines |
+| `agentlanes path <name>` | print the lane's folder: `cd "$(agentlanes path fix-cart)"` |
+| `agentlanes rm [name]` | remove a lane. Options: `--force`, `--delete-branch`, `--keep-db` |
+| `agentlanes prune` | forget lanes whose folder was deleted by hand (`--drop-db`) |
+| `agentlanes init` | write an `agentlanes.json` with the defaults |
+| `agentlanes demo [dir]` | create the demo app to play with |
+| `agentlanes doctor` | check git, node, psql and the lane registry |
 
-`[name]` defaults to the lane you are standing in. `lanes` is a short alias for `agentlanes`.
-
-`--dry-run` shows exactly which files, ports and databases a lane would get, without changing anything. Try it first.
+`[name]` defaults to the lane you are standing in. `lanes` works as a short alias.
 
 ## Configuration (optional)
 
-Everything works without config. To change defaults, add `agentlanes.json` to the repo root (or an `"agentlanes"` key in `package.json`):
+Everything works without config. To change defaults, run `agentlanes init` or add `agentlanes.json` to the repo root (or an `"agentlanes"` key in `package.json`):
 
 ```jsonc
 {
@@ -129,10 +164,10 @@ Everything works without config. To change defaults, add `agentlanes.json` to th
   "portsPerLane": 10,
   "worktreeDir": "../{repo}.lanes",
   "database": "clone",         // clone | empty | none
-  "redis": true,               // per-lane redis logical db
+  "redis": true,               // per-lane redis database number
   "ports": { "vite": 5173 },   // app ports that appear in no .env file -> LANE_PORT_VITE
   "keepPorts": [8080],         // never remap these
-  "remapPorts": [],            // remap these even though they look like infrastructure
+  "remapPorts": [],            // remap these even though they look like shared servers
   "copy": ["config/master.key", "certs/*.pem"],
   "env": { "APP_NAME": "shop ({name})" },
   "setup": ["npm ci", "npx prisma migrate deploy"],
@@ -140,12 +175,49 @@ Everything works without config. To change defaults, add `agentlanes.json` to th
 }
 ```
 
-## How it works
+## FAQ
 
-- **Registry.** Lanes are recorded in `~/.agentlanes/registry.json` (override with `AGENTLANES_HOME`), shared by every repo on the machine, so two projects never get the same port block. Writes are locked, so parallel agents can create lanes at the same time.
-- **Port mapping.** All app ports found in all `.env` files are sorted and mapped to the lane's block in order. The same original port always becomes the same lane port in every file, so cross-references (`CORS_ORIGIN`, `API_URL`, ...) keep working.
-- **Postgres cloning.** The fast path is `CREATE DATABASE lane TEMPLATE source`, a file-level copy. Postgres refuses it while other sessions are connected to the source, so agentlanes falls back to `pg_dump | psql`. ORM-only URL parameters like Prisma's `?schema=` are kept in your `.env` but stripped before calling `psql`.
-- **Safety.** `rm` refuses to delete a worktree with uncommitted work unless you pass `--force`. Branches are kept unless you pass `--delete-branch`. Adopted worktrees are never deleted by `rm` (only their lane data).
+<details>
+<summary><b>Does it change anything in my main checkout?</b></summary>
+
+No. It only reads your `.env` files and writes rewritten copies into the new worktree.
+</details>
+
+<details>
+<summary><b>Can I lose work with <code>agentlanes rm</code>?</b></summary>
+
+`rm` refuses to delete a worktree with uncommitted changes unless you pass `--force`, and it keeps the branch unless you pass `--delete-branch`. Worktrees made by other tools (`adopt`) are never deleted, only their lane data.
+</details>
+
+<details>
+<summary><b>My app port is not in any .env file (e.g. Vite's 5173).</b></summary>
+
+Add it under `"ports"` in `agentlanes.json`. The lane's port is then available as `LANE_PORT_VITE`, e.g. `vite --port $LANE_PORT_VITE`. If your app reads `PORT`, nothing is needed: `agentlanes run` sets it.
+</details>
+
+<details>
+<summary><b>How is the Postgres database copied?</b></summary>
+
+First with `CREATE DATABASE ... TEMPLATE` (an instant file-level copy). Postgres refuses that while your dev server is connected to the source, so agentlanes falls back to `pg_dump | psql`. ORM-only URL parameters like Prisma's `?schema=public` are kept. `psql` and `pg_dump` must be installed; set `"database": "none"` to skip this.
+</details>
+
+<details>
+<summary><b>Do I need Docker?</b></summary>
+
+No. agentlanes works with whatever you already run locally. Docker Compose support (per-lane project names) is on the roadmap.
+</details>
+
+<details>
+<summary><b>Where is the lane list stored?</b></summary>
+
+In `~/.agentlanes/registry.json` (change with `AGENTLANES_HOME`). It is shared by every repo on your machine, so two projects never get the same ports.
+</details>
+
+<details>
+<summary><b>Something is off. How do I debug it?</b></summary>
+
+Run `agentlanes doctor`, then `agentlanes new <name> --dry-run` to see exactly which files, ports and databases a lane would get. Please open an issue with that output.
+</details>
 
 ## Alternatives
 
@@ -153,7 +225,7 @@ This space is young and moving fast. Other good tools:
 [workz](https://github.com/rohansx/workz),
 [worktree-compose](https://github.com/mostafasudo/worktree-compose) (Docker Compose focused),
 [portmux](https://github.com/YTakahashii/portmux).
-agentlanes aims to be the smallest one: no Docker requirement, no daemon, no dependencies, and it edits the `.env` files your app already reads instead of asking you to change how you start it.
+agentlanes aims to be the smallest one: no Docker, no daemon, no dependencies, and it edits the `.env` files your app already reads instead of asking you to change how you start it.
 
 ## Roadmap
 
@@ -163,7 +235,7 @@ agentlanes aims to be the smallest one: no Docker requirement, no daemon, no dep
 - [ ] Local `https://<lane>.localhost` proxy
 - [ ] Windows CI
 
-Ideas and PRs welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
+Ideas and PRs welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). If agentlanes saves you a port collision, a ⭐ helps others find it.
 
 ## License
 

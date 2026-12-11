@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { DEFAULTS, loadConfig } from './config.js';
 import { deleteBranch, mainRepoRoot, removeWorktree } from './git.js';
 import { createLane, findLane, laneEnv, removeLane } from './lane.js';
@@ -23,6 +23,8 @@ ${C.bold('Usage')}
   agentlanes rm [name] [--force] [--delete-branch] [--keep-db]
   agentlanes prune [--drop-db]     forget lanes whose directory is gone
   agentlanes init                  write an agentlanes.json with the defaults
+  agentlanes demo [dir]            create a small demo repo to try agentlanes on
+  agentlanes doctor                check git, node, psql and free ports
   agentlanes hook claude-create    Claude Code WorktreeCreate hook (reads JSON on stdin)
   agentlanes hook claude-remove    Claude Code WorktreeRemove hook
 
@@ -98,7 +100,8 @@ function printLane(res, print = console.log) {
   for (const f of lane.files.sqlite) db(`sqlite    ${f} ${C.dim('(copied)')}`);
   if (!dryRun) {
     print('');
-    print(`  ${C.cyan(`cd ${JSON.stringify(rel(lane.path))} && agentlanes run -- <your dev command>`)}`);
+    print(`  ${C.dim('next:')} ${C.cyan(`agentlanes run ${lane.name} -- <your dev command>`)}`);
+    print(`  ${C.dim('done:')} ${C.cyan(`agentlanes rm ${lane.name}`)}`);
   }
 }
 
@@ -116,7 +119,8 @@ export async function main(argv) {
   const [cmd, ...pos] = args._;
   const log = (m) => process.stderr.write(C.dim(`  ${m}\n`));
   if (args.flags.version) return console.log(VERSION);
-  if (!cmd || args.flags.help || cmd === 'help') return console.log(HELP);
+  if (args.flags.help || cmd === 'help') return console.log(HELP);
+  if (!cmd) return overview();
 
   switch (cmd) {
     case 'adopt': {
@@ -158,7 +162,7 @@ export async function main(argv) {
       const rows = [['NAME', 'PORTS', 'BRANCH', 'DATA', 'PATH'].map(C.dim)];
       for (const l of lanes) {
         const gone = !fs.existsSync(l.path);
-        const data = [...(l.databases || []).map((d) => d.db), ...(l.redisDb !== undefined ? [`redis/${l.redisDb}`] : [])].join(' ') || '-';
+        const data = [...(l.databases || []).map((d) => d.db), ...(l.redisDb !== undefined ? [`redis/${l.redisDb}`] : []), ...((l.files && l.files.sqlite) || []).map((f) => `sqlite:${path.basename(f)}`)].join(' ') || '-';
         const status = l.status !== 'ready' ? C.red(` [${l.status}]`) : gone ? C.red(' [missing]') : '';
         rows.push([C.bold(l.name) + status, l.ports ? `${l.ports[0]}-${l.ports[l.ports.length - 1]}` : '-', l.branch || '-', data, rel(l.path)]);
       }
@@ -196,7 +200,7 @@ export async function main(argv) {
         log,
       });
       console.log(`${C.green('✔')} removed lane ${C.bold(lane.name)}`);
-      for (const d of done) console.log(`  ${C.dim(d)}`);
+      for (const d of done) console.log(`  ${C.dim(d.replace(lane.path, rel(lane.path)))}`);
       if (!args.flags['delete-branch'] && !lane.adopted) console.log(`  ${C.dim(`kept branch ${lane.branch} (use --delete-branch to delete it)`)}`);
       return 0;
     }
@@ -224,8 +228,14 @@ export async function main(argv) {
     }
     case 'hook':
       return hook(pos[0], log);
-    default:
-      throw new LaneError(`Unknown command "${cmd}". Run \`agentlanes --help\`.`);
+    case 'demo':
+      return demo(pos[0]);
+    case 'doctor':
+      return doctor();
+    default: {
+      const guess = suggest(cmd);
+      throw new LaneError(`Unknown command "${cmd}".${guess ? ` Did you mean \`agentlanes ${guess}\`?` : ''} Run \`agentlanes --help\`.`);
+    }
   }
 }
 
@@ -293,4 +303,97 @@ async function hook(kind, log) {
     return 0;
   }
   throw new LaneError('Usage: agentlanes hook claude-create|claude-remove');
+}
+
+const COMMANDS = ['new', 'adopt', 'ls', 'info', 'env', 'run', 'path', 'rm', 'prune', 'init', 'demo', 'doctor', 'hook', 'help'];
+
+function distance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+function suggest(cmd) {
+  const best = COMMANDS.map((c) => [c, distance(cmd, c)]).sort((x, y) => x[1] - y[1])[0];
+  return best[1] <= 2 ? best[0] : null;
+}
+
+/** `agentlanes` with no arguments: show this repo's lanes, or how to start. */
+async function overview() {
+  let repo = null;
+  try { repo = mainRepoRoot(); } catch {}
+  if (!repo) {
+    console.log(`${C.bold('agentlanes')} ${VERSION} - one isolated dev environment per git worktree\n`);
+    console.log(`You are not inside a git repository. Try:\n`);
+    console.log(`  ${C.cyan('agentlanes demo')}      ${C.dim('create a small demo repo to play with')}`);
+    console.log(`  ${C.cyan('agentlanes --help')}    ${C.dim('all commands')}`);
+    return 0;
+  }
+  const lanes = lanesForRepo(loadRegistry(), repo);
+  console.log(`${C.bold('agentlanes')} ${C.dim(`in ${repo}`)}\n`);
+  if (lanes.length) {
+    await main(['ls']);
+  } else {
+    console.log(`No lanes yet. Start with:\n`);
+    console.log(`  ${C.cyan('agentlanes new my-feature --dry-run')}   ${C.dim('see what it would do')}`);
+    console.log(`  ${C.cyan('agentlanes new my-feature')}             ${C.dim('create it')}`);
+  }
+  console.log(`\n${C.dim('All commands: agentlanes --help')}`);
+  return 0;
+}
+
+async function demo(target = 'agentlanes-demo') {
+  const dir = path.resolve(target);
+  if (fs.existsSync(dir) && fs.readdirSync(dir).length) throw new LaneError(`${rel(dir)} already exists and is not empty.`);
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  if (major < 22 || (major === 22 && minor < 5)) {
+    throw new LaneError(`The demo app needs Node 22.5+ (for node:sqlite); you have ${process.versions.node}. agentlanes itself works on Node 18+.`);
+  }
+  const src = new URL('../examples/shop/', import.meta.url);
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of fs.readdirSync(src)) {
+    fs.copyFileSync(new URL(f, src), path.join(dir, f === 'gitignore' ? '.gitignore' : f));
+  }
+  fs.copyFileSync(path.join(dir, '.env.example'), path.join(dir, '.env'));
+  const git = (...a) => {
+    const r = spawnSync('git', ['-c', 'user.name=agentlanes demo', '-c', 'user.email=demo@agentlanes.invalid', ...a], { cwd: dir, encoding: 'utf8' });
+    if (r.status !== 0) throw new LaneError(`git ${a[0]} failed: ${r.stderr}`);
+  };
+  git('init', '-q', '-b', 'main');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'demo shop');
+  const seed = spawnSync(process.execPath, ['--no-warnings', 'seed.js'], { cwd: dir, encoding: 'utf8' });
+  if (seed.status !== 0) throw new LaneError(`seeding the demo database failed: ${seed.stderr}`);
+  const r = rel(dir);
+  console.log(`${C.green('✔')} demo repo ready in ${C.bold(r)} ${C.dim('(web on :3000, api on :3001, SQLite database)')}\n`);
+  console.log(`  ${C.cyan(`cd ${r}`)}`);
+  console.log(`  ${C.cyan('agentlanes new feat-a')}                  ${C.dim('# own worktree, ports, .env and database')}`);
+  console.log(`  ${C.cyan('agentlanes run feat-a -- npm start')}     ${C.dim('# runs on :4100 while main keeps :3000')}`);
+  return 0;
+}
+
+function doctor() {
+  const rows = [];
+  const check = (name, ok, detail) => rows.push(`  ${ok ? C.green('✔') : C.yellow('!')} ${name.padEnd(10)} ${C.dim(detail)}`);
+  const v = spawnSync('git', ['--version'], { encoding: 'utf8' });
+  const gv = (v.stdout.match(/(\d+)\.(\d+)/) || []).slice(1).map(Number);
+  check('git', v.status === 0 && (gv[0] > 2 || (gv[0] === 2 && gv[1] >= 31)), v.status === 0 ? `${v.stdout.trim()} (2.31+ needed)` : 'not found');
+  check('node', Number(process.versions.node.split('.')[0]) >= 18, `v${process.versions.node}`);
+  const psql = spawnSync('psql', ['--version'], { encoding: 'utf8' });
+  check('psql', psql.status === 0, psql.status === 0 ? psql.stdout.trim() : 'not found - only needed for Postgres cloning');
+  let repo = null;
+  try { repo = mainRepoRoot(); } catch {}
+  check('repo', !!repo, repo || 'not inside a git repository');
+  if (repo) {
+    const cfg = loadConfig(repo);
+    check('config', true, cfg.source || 'none (defaults)');
+  }
+  const reg = loadRegistry();
+  const missing = reg.lanes.filter((l) => !fs.existsSync(l.path)).length;
+  check('registry', missing === 0, `${reg.lanes.length} lane(s)${missing ? `, ${missing} missing - run \`agentlanes prune\`` : ''}`);
+  console.log(rows.join('\n'));
+  return 0;
 }

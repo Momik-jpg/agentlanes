@@ -84,4 +84,4 @@ export function slug(s) {
 
 const tty = process.stdout.isTTY && !process.env.NO_COLOR;
 const c = (n) => (s) => (tty ? `\x1b[${n}m${s}\x1b[0m` : String(s));
-export const color = { bold: c(1), dim: c(2), green: c(32), yellow: c(33), cyan: c(36), red: c(31) };
+export const color = { bold: c(1), dim: c(90), green: c(32), yellow: c(33), cyan: c(36), red: c(31) };

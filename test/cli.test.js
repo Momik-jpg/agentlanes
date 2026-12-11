@@ -127,3 +127,18 @@ test('adopt an existing worktree', () => {
   assert.equal(rm.code, 0, rm.err);
   assert.ok(fs.existsSync(wt), 'adopted worktrees are not deleted by default');
 });
+
+test('demo creates a runnable repo, unknown commands get a suggestion', { skip: Number(process.versions.node.split('.')[0]) < 23 && !(process.versions.node.startsWith('22.') && Number(process.versions.node.split('.')[1]) >= 5) }, () => {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'agentlanes-demo-')));
+  const home = path.join(root, 'home');
+  const r = cli(root, home, ['demo', 'shop']);
+  assert.equal(r.code, 0, r.err);
+  const shop = path.join(root, 'shop');
+  for (const f of ['.gitignore', '.env', 'server.js', 'data/shop.db']) assert.ok(fs.existsSync(path.join(shop, f)), f);
+  const lane = cli(shop, home, ['new', 'a']);
+  assert.equal(lane.code, 0, lane.err);
+  assert.ok(fs.existsSync(path.join(root, 'shop.lanes', 'a', 'data', 'shop.db')));
+  const typo = cli(shop, home, ['nwe']);
+  assert.match(typo.err, /Did you mean `agentlanes new`/);
+  assert.match(cli(shop, home, []).out, /\ba\b.*4100/);
+});
