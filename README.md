@@ -46,7 +46,7 @@ You start three coding agents (Claude Code, Codex, Cursor, ...) in three git wor
 ## Try it in 30 seconds
 
 ```sh
-npm install -g github:Momik-jpg/agentlanes
+npm install -g agentlanes
 agentlanes demo               # creates ./agentlanes-demo, a tiny web + api + SQLite app
 cd agentlanes-demo
 agentlanes new feat-a         # a lane: own worktree, ports, .env and database
@@ -60,10 +60,8 @@ Open http://localhost:4100. Run `npm start` in the main folder too, and both cop
 ## Install
 
 ```sh
-npm install -g github:Momik-jpg/agentlanes
+npm install -g agentlanes
 ```
-
-(An npm release, `npm install -g agentlanes`, is coming soon.)
 
 Check your setup any time with `agentlanes doctor`.
 
