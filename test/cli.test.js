@@ -55,28 +55,32 @@ test('new, ls, run, rm', async () => {
   const a = cli(repo, home, ['new', 'feat/a']);
   assert.equal(a.code, 0, a.err);
   const laneDir = path.join(root, 'app.lanes', 'feat-a');
+  // A port block may be skipped when something else on the machine uses it, so read the real one.
+  const pa = JSON.parse(cli(repo, home, ['info', 'feat/a', '--json']).out).ports[0];
   const env = fs.readFileSync(path.join(laneDir, '.env'), 'utf8');
-  assert.match(env, /^PORT=47200$/m);
-  assert.match(env, /^API_URL=http:\/\/localhost:47201$/m);
-  assert.equal(fs.readFileSync(path.join(laneDir, 'api', '.env.local'), 'utf8'), 'API_PORT=47201\n');
+  assert.match(env, new RegExp(`^PORT=${pa}$`, 'm'));
+  assert.match(env, new RegExp(`^API_URL=http://localhost:${pa + 1}$`, 'm'));
+  assert.equal(fs.readFileSync(path.join(laneDir, 'api', '.env.local'), 'utf8'), `API_PORT=${pa + 1}\n`);
   assert.equal(fs.readFileSync(path.join(laneDir, 'dev.db'), 'utf8'), 'sqlite-bytes');
-  assert.equal(fs.readFileSync(path.join(laneDir, 'setup.txt'), 'utf8').trim(), 'feat/a:47200');
+  assert.equal(fs.readFileSync(path.join(laneDir, 'setup.txt'), 'utf8').trim(), `feat/a:${pa}`);
   if (PG) assert.match(env, /agentlanes_test_lane_feat_a/);
 
   const b = cli(repo, home, ['new', 'b']);
   assert.equal(b.code, 0, b.err);
-  assert.match(fs.readFileSync(path.join(root, 'app.lanes', 'b', '.env'), 'utf8'), /^PORT=47204$/m);
+  const pb = JSON.parse(cli(repo, home, ['info', 'b', '--json']).out).ports[0];
+  assert.ok(pb > pa);
+  assert.match(fs.readFileSync(path.join(root, 'app.lanes', 'b', '.env'), 'utf8'), new RegExp(`^PORT=${pb}$`, 'm'));
 
   const dup = cli(repo, home, ['new', 'b']);
   assert.equal(dup.code, 1);
   assert.match(dup.err, /already exists/);
 
   const ls = cli(repo, home, ['ls']);
-  assert.match(ls.out, /feat\/a\s+47200-47203/);
-  assert.match(ls.out, /b\s+47204-47207/);
+  assert.match(ls.out, new RegExp(`feat/a\\s+${pa}-${pa + 3}`));
+  assert.match(ls.out, new RegExp(`b\\s+${pb}-${pb + 3}`));
 
   const run = cli(laneDir, home, ['run', '--', process.execPath, '-e', 'console.log(process.env.PORT, process.env.LANE_NAME)']);
-  assert.equal(run.out.trim(), '47200 feat/a');
+  assert.equal(run.out.trim(), `${pa} feat/a`);
 
   assert.equal(cli(repo, home, ['path', 'b']).out.trim(), path.join(root, 'app.lanes', 'b'));
 
@@ -104,7 +108,7 @@ test('Claude Code WorktreeCreate / WorktreeRemove hooks', () => {
   assert.equal(create.code, 0, create.err);
   const wt = create.out.trim().split('\n').pop();
   assert.equal(wt, path.join(root, 'app.lanes', 'bold-oak-a3f2'));
-  assert.match(fs.readFileSync(path.join(wt, '.env'), 'utf8'), /^PORT=47300$/m);
+  assert.match(fs.readFileSync(path.join(wt, '.env'), 'utf8'), /^PORT=473\d0$/m);
 
   const again = cli(wt, home, ['adopt', '--quiet']);
   assert.equal(again.code, 0, 'adopt is idempotent');
@@ -122,7 +126,7 @@ test('adopt an existing worktree', () => {
   execFileSync('git', ['worktree', 'add', '-q', '-b', 'x', wt], { cwd: repo });
   const r = cli(wt, home, ['adopt']);
   assert.equal(r.code, 0, r.err);
-  assert.match(fs.readFileSync(path.join(wt, '.env'), 'utf8'), /^PORT=47400$/m);
+  assert.match(fs.readFileSync(path.join(wt, '.env'), 'utf8'), /^PORT=474\d0$/m);
   const rm = cli(wt, home, ['rm']);
   assert.equal(rm.code, 0, rm.err);
   assert.ok(fs.existsSync(wt), 'adopted worktrees are not deleted by default');
@@ -140,7 +144,7 @@ test('demo creates a runnable repo, unknown commands get a suggestion', { skip: 
   assert.ok(fs.existsSync(path.join(root, 'shop.lanes', 'a', 'data', 'shop.db')));
   const typo = cli(shop, home, ['nwe']);
   assert.match(typo.err, /Did you mean `agentlanes new`/);
-  assert.match(cli(shop, home, []).out, /\ba\b.*4100/);
+  assert.match(cli(shop, home, []).out, /\ba\b.*4\d{3}-4\d{3}/);
 });
 
 test('per-command help and shell completion', () => {
