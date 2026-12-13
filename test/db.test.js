@@ -38,3 +38,8 @@ test('lane database names fit the 63 byte limit', () => {
 test('libpqUrl drops ORM-only parameters', () => {
   assert.equal(libpqUrl('postgres://localhost/a?schema=public&sslmode=require'), 'postgres://localhost/a?sslmode=require');
 });
+
+test('a database name another lane already uses gets the lane index appended', () => {
+  const plan = planDatabases({ DATABASE_URL: 'postgres://localhost/app' }, { laneSlug: 'feat_a', index: 7, taken: new Set(['app_lane_feat_a']) });
+  assert.equal(plan[0].db, 'app_lane_feat_a_7');
+});

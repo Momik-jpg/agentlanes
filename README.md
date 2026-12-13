@@ -143,16 +143,18 @@ Start servers with `agentlanes run -- <command>`. `agentlanes info` shows this w
 |---|---|
 | `agentlanes new <name>` | create a lane. Options: `--base <ref>`, `--branch <b>`, `--run <cmd>`, `--dry-run`, `--no-setup` |
 | `agentlanes adopt [name]` | turn the worktree you are in into a lane |
-| `agentlanes ls` | list lanes of this repo (`--all` for every repo, `--json`) |
+| `agentlanes ls` | list lanes of this repo; ● marks lanes whose dev server is running (`--all` for every repo, `--json`) |
 | `agentlanes info [name]` | ports, databases and path of a lane (`--json`) |
 | `agentlanes run [name] -- <cmd>` | run a command with the lane's variables |
-| `agentlanes env [name]` | print the lane's variables as `export` lines |
+| `agentlanes open [name]` | open the lane's app in the browser (`--path /admin`, `--port vite`, `--print`) |
+| `agentlanes sync [name]` | you changed `.env` in the main checkout? Copy the change into the lane, keeping its ports and database (`--dry-run`) |
+| `agentlanes env [name]` | print the lane's variables as `export` lines (`--fish`, `--json`) |
 | `agentlanes path <name>` | print the lane's folder: `cd "$(agentlanes path fix-cart)"` |
-| `agentlanes rm [name]` | remove a lane. Options: `--force`, `--delete-branch`, `--keep-db` |
+| `agentlanes rm [names...]` | remove one or more lanes. Options: `--force`, `--delete-branch`, `--keep-db` |
 | `agentlanes prune` | forget lanes whose folder was deleted by hand (`--drop-db`) |
 | `agentlanes init` | write an `agentlanes.json` with the defaults |
 | `agentlanes demo [dir]` | create the demo app to play with |
-| `agentlanes doctor` | check git, node, psql and the lane registry |
+| `agentlanes doctor` | check git, node, psql, your config (typos in keys are flagged) and the lane registry |
 | `agentlanes completion <shell>` | tab completion for bash, zsh or fish |
 
 `[name]` defaults to the lane you are standing in. `lanes` works as a short alias. Every command has examples: `agentlanes new --help`.
@@ -192,6 +194,18 @@ No. It only reads your `.env` files and writes rewritten copies into the new wor
 <summary><b>Can I lose work with <code>agentlanes rm</code>?</b></summary>
 
 `rm` refuses to delete a worktree with uncommitted changes unless you pass `--force`, and it keeps the branch unless you pass `--delete-branch`. Worktrees made by other tools (`adopt`) are never deleted, only their lane data.
+</details>
+
+<details>
+<summary><b>I added a variable to my main <code>.env</code>. Do I need a new lane?</b></summary>
+
+No. Run `agentlanes sync` inside the lane (or `agentlanes sync <name>`). The lane's `.env` files are copied again and rewritten with the same ports and databases; new ports get a free slot in the lane's block. If you edited the lane's `.env` yourself, your version is saved as `.env.bak` first. `--dry-run` shows the changes.
+</details>
+
+<details>
+<summary><b>What if creating a lane fails half-way?</b></summary>
+
+agentlanes undoes what it did: the worktree, the new branch, any database it created and the port reservation are removed, so you can fix the problem (say, Postgres was not running) and run the same command again. Only a failing `setup` command keeps the lane, because the lane itself is fine; fix it and re-run, or `agentlanes rm` it.
 </details>
 
 <details>
