@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readJson, writeJsonAtomic } from './util.js';
+import { LaneError, readJson, writeJsonAtomic } from './util.js';
 
 export function homeDir() {
   return process.env.AGENTLANES_HOME || path.join(os.homedir(), '.agentlanes');
@@ -22,6 +22,28 @@ function sleep(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+}
+
+/** A lock is stale when the process that took it is gone, or it is older than 30s. */
+function isStale(lock) {
+  try {
+    const pid = Number(fs.readFileSync(path.join(lock, 'pid'), 'utf8'));
+    if (pid && pid !== process.pid && !alive(pid)) return true;
+  } catch {}
+  try {
+    return Date.now() - fs.statSync(lock).mtimeMs > 30000;
+  } catch {
+    return false;
+  }
+}
+
 /** Run fn(registry) while holding a lock; the registry is saved afterwards. */
 export async function withRegistry(fn) {
   const lock = path.join(homeDir(), 'registry.lock');
@@ -30,13 +52,15 @@ export async function withRegistry(fn) {
   for (;;) {
     try {
       fs.mkdirSync(lock);
+      try { fs.writeFileSync(path.join(lock, 'pid'), String(process.pid)); } catch {}
       break;
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
-      try {
-        if (Date.now() - fs.statSync(lock).mtimeMs > 30000) fs.rmSync(lock, { recursive: true, force: true });
-      } catch {}
-      if (Date.now() > deadline) throw new Error(`Registry is locked (${lock}). Delete it if no agentlanes command is running.`);
+      if (isStale(lock)) {
+        fs.rmSync(lock, { recursive: true, force: true });
+        continue;
+      }
+      if (Date.now() > deadline) throw new LaneError(`Registry is locked (${lock}). Delete it if no agentlanes command is running.`);
       sleep(50);
     }
   }

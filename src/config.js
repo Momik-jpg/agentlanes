@@ -37,13 +37,34 @@ export function loadConfig(repoRoot) {
       source = 'package.json#agentlanes';
     }
   }
+  if (!user || typeof user !== 'object' || Array.isArray(user)) throw new LaneError(`config: ${source} must contain a JSON object`);
+  const known = new Set([...Object.keys(DEFAULTS), '$schema']);
+  const warnings = Object.keys(user)
+    .filter((k) => !known.has(k))
+    .map((k) => {
+      const close = Object.keys(DEFAULTS).find((d) => d.toLowerCase() === k.toLowerCase());
+      return `config: unknown key "${k}"${close ? ` (did you mean "${close}"?)` : ''}`;
+    });
   const cfg = { ...DEFAULTS, ...user };
   for (const k of ['setup', 'teardown', 'copy']) if (typeof cfg[k] === 'string') cfg[k] = [cfg[k]];
   if (!['clone', 'empty', 'none'].includes(cfg.database)) {
     throw new LaneError(`config: "database" must be clone, empty or none (got ${JSON.stringify(cfg.database)})`);
   }
-  if (!(cfg.portsPerLane >= 1)) throw new LaneError('config: "portsPerLane" must be at least 1');
+  if (!Number.isInteger(cfg.portsPerLane) || cfg.portsPerLane < 1) throw new LaneError('config: "portsPerLane" must be a whole number of at least 1');
+  if (!Number.isInteger(cfg.portBase) || cfg.portBase < 1024 || cfg.portBase > 65535) {
+    throw new LaneError('config: "portBase" must be a whole number between 1024 and 65535');
+  }
+  for (const k of ['setup', 'teardown', 'copy', 'keepPorts', 'remapPorts']) {
+    if (!Array.isArray(cfg[k])) throw new LaneError(`config: "${k}" must be a list`);
+  }
+  for (const k of ['ports', 'env']) {
+    if (!cfg[k] || typeof cfg[k] !== 'object' || Array.isArray(cfg[k])) throw new LaneError(`config: "${k}" must be an object`);
+  }
+  for (const [k, v] of Object.entries(cfg.ports)) {
+    if (!Number.isInteger(Number(v)) || Number(v) < 1 || Number(v) > 65535) throw new LaneError(`config: ports.${k} must be a port number (got ${JSON.stringify(v)})`);
+  }
   cfg.source = source;
+  cfg.warnings = warnings;
   return cfg;
 }
 

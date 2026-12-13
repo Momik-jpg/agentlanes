@@ -2,7 +2,7 @@
 // Set AGENTLANES_TEST_PG=postgres://user:pass@localhost:5432 to also test Postgres cloning.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -155,4 +155,122 @@ test('per-command help and shell completion', () => {
   for (const sh of ['bash', 'zsh', 'fish']) assert.match(cli(root, home, ['completion', sh]).out, /agentlanes/);
   const bash = cli(root, home, ['completion', 'bash']).out;
   assert.equal(spawnSync('bash', ['-n'], { input: bash }).status, 0);
+});
+
+test('a failed `new` leaves no worktree, branch or registry entry behind', () => {
+  const { root, repo } = setup();
+  const home = path.join(root, 'home');
+  // Nothing listens on port 1, so creating the lane database fails after the worktree exists.
+  fs.writeFileSync(path.join(repo, '.env'), 'PORT=3000\nDATABASE_URL=postgres://localhost:1/app\n');
+  fs.writeFileSync(path.join(repo, 'agentlanes.json'), JSON.stringify({ portBase: 47500, portsPerLane: 4 }));
+  const r = cli(repo, home, ['new', 'broken']);
+  assert.equal(r.code, 1);
+  assert.ok(!fs.existsSync(path.join(root, 'app.lanes', 'broken')), 'worktree removed');
+  assert.equal(spawnSync('git', ['branch', '--list', 'broken'], { cwd: repo, encoding: 'utf8' }).stdout.trim(), '', 'branch removed');
+  assert.match(cli(repo, home, ['ls']).out, /No lanes yet/);
+  // ... so a second attempt with the problem fixed just works.
+  fs.writeFileSync(path.join(repo, 'agentlanes.json'), JSON.stringify({ portBase: 47500, portsPerLane: 4, database: 'none' }));
+  assert.equal(cli(repo, home, ['new', 'broken']).code, 0);
+});
+
+test('sync re-copies .env files, keeps the ports and backs up local edits', () => {
+  const { root, repo } = setup();
+  const home = path.join(root, 'home');
+  fs.writeFileSync(path.join(repo, 'agentlanes.json'), JSON.stringify({ portBase: 47600, portsPerLane: 4, database: 'none' }));
+  assert.equal(cli(repo, home, ['new', 's']).code, 0);
+  const lane = path.join(root, 'app.lanes', 's');
+  const p = JSON.parse(cli(repo, home, ['info', 's', '--json']).out).ports[0];
+  assert.match(cli(lane, home, ['sync']).out, /already up to date/);
+
+  fs.appendFileSync(path.join(repo, '.env'), 'STRIPE_KEY=sk_test\nWORKER_URL=http://localhost:3005\n');
+  const dry = cli(lane, home, ['sync', '--dry-run']);
+  assert.match(dry.out, /dry run/);
+  assert.doesNotMatch(fs.readFileSync(path.join(lane, '.env'), 'utf8'), /STRIPE_KEY/);
+
+  const s1 = cli(lane, home, ['sync']);
+  assert.equal(s1.code, 0, s1.err);
+  const env = fs.readFileSync(path.join(lane, '.env'), 'utf8');
+  assert.match(env, new RegExp(`^PORT=${p}$`, 'm'), 'existing ports stay');
+  assert.match(env, new RegExp(`^API_URL=http://localhost:${p + 1}$`, 'm'));
+  assert.match(env, new RegExp(`^WORKER_URL=http://localhost:${p + 2}$`, 'm'), 'new port gets a free slot');
+  assert.match(env, /^STRIPE_KEY=sk_test$/m);
+  assert.ok(!fs.existsSync(path.join(lane, '.env.bak')), 'no backup when the lane file was untouched');
+
+  fs.appendFileSync(path.join(lane, '.env'), 'MY_LOCAL=1\n');
+  fs.appendFileSync(path.join(repo, '.env'), 'NEW=2\n');
+  const s2 = cli(lane, home, ['sync']);
+  assert.match(s2.out, /backup\s+\.env\.bak/);
+  assert.match(fs.readFileSync(path.join(lane, '.env.bak'), 'utf8'), /MY_LOCAL=1/);
+  assert.match(fs.readFileSync(path.join(lane, '.env'), 'utf8'), /^NEW=2$/m);
+});
+
+test('rm takes several lanes; env --json, open --print and flag errors', () => {
+  const { root, repo } = setup();
+  const home = path.join(root, 'home');
+  fs.writeFileSync(path.join(repo, 'agentlanes.json'), JSON.stringify({ portBase: 47700, portsPerLane: 4, database: 'none', ports: { web: 3000 } }));
+  for (const n of ['x', 'y', 'z']) assert.equal(cli(repo, home, ['new', n]).code, 0);
+  const info = JSON.parse(cli(repo, home, ['info', 'x', '--json']).out);
+  const env = JSON.parse(cli(repo, home, ['env', 'x', '--json']).out);
+  assert.equal(env.PORT, String(info.port));
+  assert.equal(env.LANE_PORT_WEB, String(info.port));
+  assert.match(cli(repo, home, ['env', 'x', '--fish']).out, /^set -gx LANE_NAME x$/m);
+  assert.equal(cli(repo, home, ['open', 'x', '--print', '--path', 'admin']).out.trim(), `http://localhost:${info.port}/admin`);
+  assert.equal(cli(repo, home, ['open', 'x', '--print', '--port', '3001']).out.trim(), `http://localhost:${info.portMap[3001]}`);
+  assert.match(cli(repo, home, ['new', 'q', '--base']).err, /--base needs a value/);
+
+  const typo = cli(repo, home, ['rm', 'x', 'nope']);
+  assert.equal(typo.code, 1);
+  assert.match(typo.err, /No lane named "nope"/);
+  assert.ok(fs.existsSync(path.join(root, 'app.lanes', 'x')), 'a typo removes nothing');
+
+  const rm = cli(repo, home, ['rm', 'x', 'y', 'z', '--force']);
+  assert.equal(rm.code, 0, rm.err);
+  assert.equal((rm.out.match(/removed lane/g) || []).length, 3);
+  assert.match(cli(repo, home, ['ls']).out, /No lanes yet/);
+});
+
+test('ls marks lanes whose port is in use', async () => {
+  const { root, repo } = setup();
+  const home = path.join(root, 'home');
+  fs.writeFileSync(path.join(repo, 'agentlanes.json'), JSON.stringify({ portBase: 47800, portsPerLane: 4, database: 'none' }));
+  assert.equal(cli(repo, home, ['new', 'up']).code, 0);
+  const port = JSON.parse(cli(repo, home, ['info', 'up', '--json']).out).port;
+  const net = await import('node:net');
+  const srv = net.createServer().listen(port, '127.0.0.1');
+  await new Promise((r) => srv.once('listening', r));
+  try {
+    const out = await new Promise((resolve) => {
+      const child = spawn(process.execPath, [BIN, 'ls', '--json'], { cwd: repo, env: { ...process.env, AGENTLANES_HOME: home } });
+      let o = '';
+      child.stdout.on('data', (d) => (o += d));
+      child.on('close', () => resolve(o));
+    });
+    assert.equal(JSON.parse(out)[0].running, true);
+  } finally {
+    srv.close();
+  }
+  assert.equal(JSON.parse(cli(repo, home, ['ls', '--json']).out)[0].running, false);
+});
+
+test('two repos with the same database and lane name get separate lane databases', { skip: !PG }, () => {
+  const admin = `${PG.replace(/\/$/, '')}/postgres`;
+  spawnSync('psql', [admin, '-c', 'DROP DATABASE IF EXISTS agentlanes_shared']);
+  spawnSync('psql', [admin, '-c', 'CREATE DATABASE agentlanes_shared']);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agentlanes-home-'));
+  const dbs = [];
+  const repos = [0, 1].map((i) => {
+    const { repo } = setup();
+    fs.writeFileSync(path.join(repo, '.env'), `PORT=3000\nDATABASE_URL=${PG.replace(/\/$/, '')}/agentlanes_shared\n`);
+    fs.writeFileSync(path.join(repo, 'agentlanes.json'), JSON.stringify({ portBase: 47900, portsPerLane: 4 }));
+    const r = cli(repo, home, ['new', 'feat']);
+    assert.equal(r.code, 0, r.err);
+    dbs.push(JSON.parse(cli(repo, home, ['info', 'feat', '--json']).out).databases[0].db);
+    return repo;
+  });
+  assert.equal(dbs[0], 'agentlanes_shared_lane_feat');
+  assert.match(dbs[1], /^agentlanes_shared_lane_feat_\d+$/);
+  assert.equal(cli(repos[0], home, ['rm', 'feat', '--force']).code, 0);
+  const left = spawnSync('psql', ['-tA', admin, '-c', `select count(*) from pg_database where datname = '${dbs[1]}'`], { encoding: 'utf8' });
+  assert.equal(left.stdout.trim(), '1', 'the other repo keeps its lane database');
+  assert.equal(cli(repos[1], home, ['rm', 'feat', '--force']).code, 0);
 });

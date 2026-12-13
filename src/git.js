@@ -36,6 +36,16 @@ export function removeWorktree(repo, dir, force) {
   shOk('git', ['worktree', 'remove', ...(force ? ['--force'] : []), dir], { cwd: repo });
 }
 
+/** Forget worktrees whose folder was deleted by hand. */
+export function pruneWorktrees(repo) {
+  return sh('git', ['worktree', 'prune'], { cwd: repo });
+}
+
+/** True when `branch` is fully merged into `into` (default: the current HEAD of the main checkout). */
+export function isMerged(repo, branch, into = 'HEAD') {
+  return sh('git', ['merge-base', '--is-ancestor', branch, into], { cwd: repo }).code === 0;
+}
+
 export function deleteBranch(repo, branch, force) {
   return sh('git', ['branch', force ? '-D' : '-d', branch], { cwd: repo });
 }

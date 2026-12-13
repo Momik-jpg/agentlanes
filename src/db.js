@@ -29,13 +29,18 @@ export function laneDbName(orig, laneSlug) {
  * and decide which values must point to a lane-specific database.
  * Returns [{ type, key, from, to, db?, source? }].
  */
-export function planDatabases(vars, { laneSlug, index, redis = true, database = 'clone', pgByOrig = new Map() }) {
+export function planDatabases(vars, { laneSlug, index, redis = true, database = 'clone', pgByOrig = new Map(), taken = new Set() }) {
   const plan = [];
   for (const [key, value] of Object.entries(vars)) {
     if (database !== 'none' && PG_RE.test(value)) {
       const orig = pgDbName(value);
       if (!orig) continue;
-      const name = pgByOrig.get(orig) ?? laneDbName(orig, laneSlug);
+      let name = pgByOrig.get(orig);
+      if (!name) {
+        name = laneDbName(orig, laneSlug);
+        // Another lane (maybe in another repo, or "feat/a" vs "feat-a") already uses this name.
+        if (taken.has(name)) name = laneDbName(orig, `${laneSlug}_${index}`);
+      }
       pgByOrig.set(orig, name);
       plan.push({ type: 'postgres', key, from: value, to: withDbName(value, name), source: orig, db: name });
     } else if (redis && REDIS_RE.test(value)) {
