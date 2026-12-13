@@ -36,7 +36,7 @@
     "dev-environment",
     "cli"
   ],
-  "license": "MIT",
+  "license": "CC-BY-NC-ND-4.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Momik-jpg/agentlanes.git"

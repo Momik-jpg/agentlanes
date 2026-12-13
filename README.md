@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/github/package-json/v/Momik-jpg/agentlanes?label=version" alt="version">
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="zero dependencies">
   <img src="https://img.shields.io/badge/node-%E2%89%A518-blue" alt="node 18+">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-CC%20BY--NC--ND%204.0-lightgrey" alt="CC BY-NC-ND 4.0"></a>
 </p>
 
 <p align="center">
@@ -258,4 +258,4 @@ Ideas and PRs welcome, see [CONTRIBUTING.md](CONTRIBUTING.md) and the [changelog
 
 ## License
 
-MIT
+This project is licensed under [Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International](LICENSE) (CC BY-NC-ND 4.0). You may copy and share it with credit. Selling it or other commercial use is not allowed, and neither is distributing modified versions. Versions published before this change remain under their previous license (MIT).
