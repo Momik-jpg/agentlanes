@@ -258,4 +258,4 @@ Ideas and PRs welcome, see [CONTRIBUTING.md](CONTRIBUTING.md) and the [changelog
 
 ## License
 
-The [project license](LICENSE) covers the original project material. You may use, modify, and redistribute the original or modified material, for noncommercial purposes if you retain credit to Andrin Maag (Momik-jpg) and include the full license when redistributing it. Use must comply with applicable law. The material is provided without warranty or liability to the extent permitted by law. Earlier licenses remain valid for the versions they cover.
+The [project license](LICENSE) covers the original project material. You may use, modify, redistribute and sell the software, including commercially. The first CHF 10,000 of revenue from the software per provider, project and calendar year is royalty-free. A 5% royalty is due on the portion above that amount. CHF 12,000 in revenue therefore results in a CHF 100 royalty. When redistributing, retain credit to Andrin Maag (Momik-jpg), other copyright notices and the license text. Use must comply with applicable law. The material is provided without warranty or liability to the extent permitted by law.

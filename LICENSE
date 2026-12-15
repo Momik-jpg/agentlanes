@@ -1,27 +1,48 @@
-Software License 1.0
+Software License 2.0
 Copyright (c) 2026 Andrin Maag (Momik, Momik-jpg)
-SPDX-License-Identifier: LicenseRef-Momik-Noncommercial-Lawful-Use-1.0
+SPDX-License-Identifier: LicenseRef-Momik-Commercial-Lawful-Use-2.0
 
-The permission covers the original software and accompanying documentation that Andrin Maag is entitled to license.
+This license covers the original project material that Andrin Maag is entitled to license.
 
-Permission is granted without charge to use, copy, modify, and distribute the
-covered material and modified versions, in source or compiled form, for
-noncommercial purposes only, subject to the following conditions.
+Permission is granted to use, copy, modify, redistribute and sell the covered
+material and modified versions, in source or compiled form, including for
+commercial purposes, subject to the following conditions.
 
-1. When distributing all or a substantial part of the covered material,
-   including a modified version, retain the copyright notice and include the
-   complete text of this license.
-2. You must comply with the law applicable to your activities when using,
-   modifying, or distributing the covered material. The permission does not
-   cover using the material to create or distribute unlawful works or products.
-3. Selling the covered material or modified versions, or using them primarily
-   for commercial advantage or payment, requires separate written permission.
+1. Attribution
+   When redistributing the covered material or a modified version, retain the
+   attribution to Andrin Maag (Momik-jpg), the applicable copyright notices,
+   and the complete text of this license.
 
-Previously granted licenses and the terms of third-party material remain in
-effect for the material they cover.
+2. Lawful use
+   Use, modification and distribution under this license must comply with the
+   law applicable to the activity. This permission does not cover using the
+   material to create or distribute anything unlawful.
 
-The covered material is provided as is, without warranties, including warranties
-of merchantability, fitness for a particular purpose, and noninfringement.
-To the extent permitted by applicable law, the licensor is not liable for claims,
-losses, or damages arising from the material, its use, or its distribution.
-Mandatory statutory rights and liabilities remain in effect.
+3. Commercial revenue and royalty
+   The first CHF 10,000 of covered revenue per provider, project and calendar
+   year is royalty-free. The provider owes the rights holders a royalty of 5%
+   only on the part of its covered revenue above CHF 10,000 for that year.
+   For example, CHF 12,000 of covered revenue gives a royalty of CHF 100.
+
+   A provider is the person or organisation that receives the relevant
+   revenue. Covered revenue is money received from selling or commercially
+   licensing the software or providing paid services with it, to the extent
+   directly attributable to this project or a modified version. Receipts are
+   combined across versions of this project. Subtract refunds and separately
+   collected sales taxes or VAT. Other operating costs do not reduce revenue.
+   Convert receipts in other currencies to CHF using a published exchange
+   rate for the date of receipt.
+
+   Calculate royalties at the close of each calendar year. If a royalty is
+   due, contact Andrin Maag (Momik-jpg) through the repository's project
+   contact to arrange payment to the rights holders.
+
+4. Earlier and separate licenses
+   This is a separate permission. Previously granted rights, statutory
+   exceptions, and third-party licenses apply under their own terms. This
+   royalty does not attach to activity authorised solely by those rights.
+
+The material is provided as is, without warranties of any kind. To the extent
+permitted by applicable law, the licensors are not liable for claims, losses,
+or damages arising from the material, its use, or its distribution. Mandatory
+statutory rights and liabilities apply.
