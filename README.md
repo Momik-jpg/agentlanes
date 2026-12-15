@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/github/package-json/v/Momik-jpg/agentlanes?label=version" alt="version">
   <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="zero dependencies">
   <img src="https://img.shields.io/badge/node-%E2%89%A518-blue" alt="node 18+">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-CC%20BY--NC--ND%204.0-lightgrey" alt="CC BY-NC-ND 4.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Project-lightgrey" alt="Project license"></a>
 </p>
 
 <p align="center">
@@ -258,4 +258,4 @@ Ideas and PRs welcome, see [CONTRIBUTING.md](CONTRIBUTING.md) and the [changelog
 
 ## License
 
-This project is licensed under [Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International](LICENSE) (CC BY-NC-ND 4.0). You may copy and share it with credit. Selling it or other commercial use is not allowed, and neither is distributing modified versions. Versions published before this change remain under their previous license (MIT).
+The [project license](LICENSE) covers the original project material. You may use, modify, and redistribute the original or modified material, for noncommercial purposes if you retain credit to Andrin Maag (Momik-jpg) and include the full license when redistributing it. Use must comply with applicable law. The material is provided without warranty or liability to the extent permitted by law. Earlier licenses remain valid for the versions they cover.
