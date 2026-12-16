@@ -205,7 +205,9 @@ No. Run `agentlanes sync` inside the lane (or `agentlanes sync <name>`). The lan
 <details>
 <summary><b>What if creating a lane fails half-way?</b></summary>
 
-agentlanes undoes what it did: the worktree, the new branch, any database it created and the port reservation are removed, so you can fix the problem (say, Postgres was not running) and run the same command again. Only a failing `setup` command keeps the lane, because the lane itself is fine; fix it and re-run, or `agentlanes rm` it.
+agentlanes undoes what it did: the worktree, the new branch, any database it created and the port reservation are removed, so you can fix the problem (say, Postgres was not running) and run the same command again. A failing `setup` command keeps the lane, marked `setup-failed`. Ordinary `adopt` now reports the failure instead of claiming success. After fixing the problem, enter the worktree and run `agentlanes adopt --retry-setup` (also for lanes created with `new`). This explicitly reruns **all** current setup commands from the main checkout, including any that already succeeded. Check that they are safe to repeat. AgentLanes keeps the original ports, files and databases; the commands themselves can modify data. The lane is `setting-up` during the run and `ready` only after success. A fresh `--no-setup` creation still skips hooks.
+
+If the parent process is forcibly interrupted, the status can stay `setting-up`. Do not start duplicate hooks: first check for remaining processes and back up local changes and databases. Normal removal is blocked while setup is in progress; forced removal may discard work.
 </details>
 
 <details>

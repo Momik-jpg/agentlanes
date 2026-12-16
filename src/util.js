@@ -51,9 +51,10 @@ export function pipe([cmdA, argsA, optsA = {}], [cmdB, argsB, optsB = {}]) {
 
 /** Run a shell command line (user hook) with inherited stdio. */
 export function runShell(line, { cwd, env, stdoutToStderr = false }) {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const stdio = stdoutToStderr ? ['ignore', process.stderr, 'inherit'] : 'inherit';
     const child = spawn(line, { cwd, env, stdio, shell: true });
+    child.on('error', reject);
     child.on('close', (code, signal) => resolve(signal ? 1 : code ?? 0));
   });
 }

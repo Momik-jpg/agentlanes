@@ -120,6 +120,56 @@ function firstPortVar(texts) {
   return null;
 }
 
+function beginSetup(lane) {
+  lane.status = 'setting-up';
+  lane.setupRun = crypto.randomUUID();
+}
+
+// Hold the registry lock only for state changes, never while running user hooks.
+async function runSetup(lane, cfg, opts) {
+  const finish = async (status) => {
+    await withRegistry((reg) => {
+      const current = reg.lanes.find((l) => l.setupRun === lane.setupRun && l.status === 'setting-up');
+      if (!current) throw new LaneError('Lane changed during setup. Check `agentlanes ls`.');
+      current.status = status;
+      delete current.setupRun;
+    });
+    lane.status = status;
+    delete lane.setupRun;
+  };
+  try {
+    const env = { ...process.env, ...laneEnv(lane, cfg) };
+    for (const cmd of cfg.setup) {
+      opts.log?.(`setup: ${cmd}`);
+      const code = await runShell(cmd, { cwd: lane.path, env, stdoutToStderr: opts.stdoutToStderr });
+      if (code !== 0) throw new LaneError(`setup command failed (exit ${code}): ${cmd}`);
+    }
+  } catch (e) {
+    await finish('setup-failed');
+    throw new LaneError(`${e.message}\nLane kept at ${lane.path}. Fix setup, then run \`agentlanes adopt --retry-setup\` there to rerun all hooks.`);
+  }
+  await finish('ready');
+}
+
+/** Retry only setup in an existing worktree. Never recopy files or recreate databases. */
+export async function retrySetup(name, opts = {}) {
+  const repo = mainRepoRoot(opts.cwd);
+  const dir = worktreeRoot(opts.cwd);
+  const cfg = loadConfig(repo);
+  for (const warning of cfg.warnings) opts.onConfigWarning?.(warning);
+  const lane = await withRegistry((reg) => {
+    const current = reg.lanes.find((l) => l.repo === repo && l.path === dir);
+    if (!current || (name && current.name !== name) || current.status !== 'setup-failed') {
+      throw new LaneError('Run `agentlanes adopt --retry-setup` in a lane with status setup-failed.');
+    }
+    if (!cfg.setup.length) throw new LaneError('No setup commands configured. Check the main checkout configuration.');
+    beginSetup(current);
+    return current;
+  });
+  await runSetup(lane, cfg, opts);
+  return lane;
+}
+
 /**
  * Create a lane. With opts.adopt, the worktree already exists (made by Claude Code,
  * Cursor, Conductor, ...) and only the environment is set up.
@@ -152,6 +202,7 @@ export async function createLane(name, opts = {}) {
   } else {
     index = await withRegistry(async (reg) => {
       if (lanesForRepo(reg, repo).some((l) => l.name === name)) throw new LaneError(`Lane "${name}" already exists.`);
+      if (opts.adopt && reg.lanes.some((l) => l.path === dir)) throw new LaneError('This worktree already has a lane. See `agentlanes ls`.');
       const i = await allocateIndex(reg.lanes.map((l) => l.index), cfg);
       reg.lanes.push({ name, repo, path: dir, branch, index: i, status: 'creating', createdAt: new Date().toISOString() });
       return i;
@@ -161,7 +212,7 @@ export async function createLane(name, opts = {}) {
 
   // What this call created, so a failure half-way can be undone.
   const created = { worktree: false, branch: false, dbs: [] };
-  let ready = false;
+  let provisioned = false;
   try {
     if (!opts.adopt && !opts.dryRun) {
       if (fs.existsSync(dir)) throw new LaneError(`${dir} already exists.`);
@@ -199,25 +250,18 @@ export async function createLane(name, opts = {}) {
       if (d.status !== 'already exists') created.dbs.push(d);
     }
 
-    lane.status = 'ready';
+    const needsSetup = !opts.noSetup && cfg.setup.length > 0;
+    if (needsSetup) beginSetup(lane);
+    else lane.status = 'ready';
     await withRegistry((reg) => {
       reg.lanes = reg.lanes.filter((l) => !(l.repo === repo && l.name === name));
       reg.lanes.push(lane);
     });
-    ready = true;
-
-    // 5. Setup hooks.
-    if (!opts.noSetup && cfg.setup.length) {
-      const env = { ...process.env, ...laneEnv(lane, cfg) };
-      for (const cmd of cfg.setup) {
-        log(`setup: ${cmd}`);
-        const code = await runShell(cmd, { cwd: dir, env, stdoutToStderr: opts.stdoutToStderr });
-        if (code !== 0) throw new LaneError(`setup command failed (exit ${code}): ${cmd}\nThe lane exists; fix the problem and re-run it, or remove the lane with \`agentlanes rm ${name}\`.`);
-      }
-    }
+    provisioned = true; // Setup failures keep the lane and its resources for an explicit retry.
+    if (needsSetup) await runSetup(lane, cfg, opts);
     return result;
   } catch (e) {
-    if (opts.dryRun || ready) throw e;
+    if (opts.dryRun || provisioned) throw e;
     // Undo what was created so the next attempt starts clean.
     const undo = [];
     for (const d of created.dbs) {
@@ -258,6 +302,7 @@ export function findLane(name, cwd = process.cwd()) {
 }
 
 export async function removeLane(lane, opts = {}) {
+  if (lane.status === 'setting-up' && !opts.force) throw new LaneError('Setup may still be running. Check the lane before removal.');
   const log = opts.log || (() => {});
   const cfg = fs.existsSync(lane.repo) ? loadConfig(lane.repo) : { teardown: [] };
   const exists = fs.existsSync(lane.path);
@@ -310,6 +355,7 @@ export async function removeLane(lane, opts = {}) {
  * wrote it is saved as <file>.bak before it is replaced.
  */
 export async function syncLane(lane, opts = {}) {
+  if (lane.status !== 'ready') throw new LaneError(`Cannot sync a lane with status ${lane.status}. See \`agentlanes ls\`.`);
   const log = opts.log || (() => {});
   if (!fs.existsSync(lane.path)) throw new LaneError(`${lane.path} does not exist. Run \`agentlanes prune\`.`);
   const cfg = loadConfig(lane.repo);
@@ -353,7 +399,10 @@ export async function syncLane(lane, opts = {}) {
   }
   await withRegistry((reg) => {
     const i = reg.lanes.findIndex((l) => l.repo === lane.repo && l.name === lane.name);
-    if (i >= 0) reg.lanes[i] = updated;
+    if (i < 0 || reg.lanes[i].createdAt !== lane.createdAt || reg.lanes[i].status !== 'ready') {
+      throw new LaneError('Lane changed during sync. Check `agentlanes ls`.');
+    }
+    reg.lanes[i] = updated;
   });
   return { lane: updated, report, envResults: changes, dryRun: false };
 }

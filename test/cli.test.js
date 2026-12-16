@@ -293,3 +293,76 @@ test('two repos with the same database and lane name get separate lane databases
   assert.equal(left.stdout.trim(), '1', 'the other repo keeps its lane database');
   assert.equal(cli(repos[1], home, ['rm', 'feat', '--force']).code, 0);
 });
+
+test('adopt records setup failure and retries only explicitly, in place', (t) => {
+  const { root, repo } = setup();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const home = path.join(root, 'home');
+  const wt = path.join(root, 'editor-tree');
+  execFileSync('git', ['worktree', 'add', '-q', '-b', 'feature', wt], { cwd: repo });
+  const configure = (setup) => fs.writeFileSync(path.join(repo, 'agentlanes.json'), JSON.stringify({
+    database: 'none', portBase: 47650, setup,
+  }));
+  configure(['echo started >> attempts.txt', 'node -e "process.exit(7)"']);
+  const failed = cli(wt, home, ['adopt', 'custom']);
+  assert.equal(failed.code, 1);
+  assert.match(failed.err, /exit 7.*\n.*--retry-setup/);
+  const info = () => JSON.parse(cli(wt, home, ['info', '--json']).out);
+  const before = info();
+  assert.equal(before.status, 'setup-failed');
+  assert.match(cli(wt, home, ['info']).out, /setup-failed/);
+  assert.match(cli(wt, home, ['ls']).out, /setup-failed/);
+  const attempts = () => fs.readFileSync(path.join(wt, 'attempts.txt'), 'utf8').trim().split(/\r?\n/).length;
+  const retry = ['adopt', '--retry-setup'];
+  for (const args of [['adopt', '--quiet'], ['adopt', 'alias'], [...retry, 'wrong'],
+    [...retry, '--dry-run'], [...retry, '--no-setup'], ['adopt', '--retry-setup=false'], ['sync']]) {
+    assert.equal(cli(wt, home, args).code, 1, args.join(' '));
+  }
+  assert.equal(attempts(), 1);
+  assert.equal(cli(wt, home, retry).code, 1);
+  assert.equal(info().status, 'setup-failed');
+  assert.equal(attempts(), 2);
+  fs.writeFileSync(path.join(wt, '.env'), 'MY_EDIT=1\n');
+  fs.writeFileSync(path.join(wt, 'dev.db'), 'my-data');
+  configure(['echo started >> attempts.txt', 'echo hook-output']);
+  const result = cli(wt, home, [...retry, '--json']);
+  assert.equal(result.code, 0, result.err);
+  const ready = JSON.parse(result.out);
+  assert.equal(ready.status, 'ready');
+  assert.equal(ready.setupRun, undefined);
+  assert.deepEqual(info(), { ...before, status: 'ready' });
+  assert.equal(fs.readFileSync(path.join(wt, '.env'), 'utf8'), 'MY_EDIT=1\n');
+  assert.equal(fs.readFileSync(path.join(wt, 'dev.db'), 'utf8'), 'my-data');
+  assert.equal(cli(wt, home, ['adopt', '--quiet']).code, 0);
+  assert.equal(cli(wt, home, retry).code, 1);
+  assert.equal(attempts(), 3);
+});
+
+test('new and retry reserve setup before running hooks, blocking nested adoption', (t) => {
+  const { root, repo } = setup();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const home = path.join(root, 'home');
+  const wt = path.join(root, 'app.lanes', 'example');
+  fs.writeFileSync(path.join(repo, 'agentlanes.json'), JSON.stringify({
+    database: 'none', portBase: 47670, setup: ['node check.cjs'],
+  }));
+  const first = cli(repo, home, ['new', 'example']);
+  assert.equal(first.code, 1);
+  assert.match(first.err, /--retry-setup/);
+  // The hook itself calls the CLI before finishing. No sleeps or race-prone polling.
+  fs.writeFileSync(path.join(wt, 'check.cjs'), [
+    "const { spawnSync } = require('node:child_process');",
+    "const run = (...args) => spawnSync(process.execPath, [" + JSON.stringify(BIN) + ", ...args], { encoding: 'utf8' });",
+    "if (JSON.parse(run('info', '--json').stdout).status !== 'setting-up') process.exit(10);",
+    "if (run('adopt', '--quiet').status !== 1) process.exit(11);",
+    "if (run('adopt', '--retry-setup').status !== 1) process.exit(12);",
+    "if (run('rm').status !== 1) process.exit(13);",
+    "if (run('sync').status !== 1) process.exit(14);",
+  ].join('\n'));
+  const retry = cli(wt, home, ['adopt', '--retry-setup', '--json']);
+  assert.equal(retry.code, 0, retry.err);
+  assert.equal(JSON.parse(retry.out).status, 'ready');
+  const skipped = cli(repo, home, ['new', 'skip', '--no-setup', '--json']);
+  assert.equal(skipped.code, 0, skipped.err);
+  assert.equal(JSON.parse(skipped.out).status, 'ready');
+});

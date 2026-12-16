@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { DEFAULTS, loadConfig } from './config.js';
 import { deleteBranch, mainRepoRoot, pruneWorktrees, removeWorktree } from './git.js';
-import { createLane, findLane, laneEnv, removeLane, syncLane } from './lane.js';
+import { createLane, findLane, laneEnv, removeLane, retrySetup, syncLane } from './lane.js';
 import { isPortFree } from './ports.js';
 import { homeDir, laneForPath, lanesForRepo, loadRegistry, withRegistry } from './registry.js';
 import { LaneError, color as C, hasCommand } from './util.js';
@@ -93,6 +93,12 @@ function portLines(lane, envResults = []) {
 function printLane(res, print = console.log) {
   const { lane, dryRun, envResults = [], dbPlan = [] } = res;
   const pad = (s) => C.dim(s.padEnd(10));
+  if (!dryRun && lane.status !== 'ready') {
+    print(`lane ${C.bold(lane.name)} is ${C.yellow(lane.status)}`);
+    print(`  ${pad('path')}${rel(lane.path)}`);
+    if (lane.status === 'setup-failed') print('  Run `agentlanes adopt --retry-setup` there to rerun all setup hooks.');
+    return;
+  }
   print(
     dryRun
       ? `${C.yellow('dry run')} - nothing was changed. Lane ${C.bold(lane.name)} would get:`
@@ -134,9 +140,23 @@ export async function main(argv) {
   if (args.flags.help || cmd === 'help') return console.log((cmd && commandHelp(cmd)) || HELP);
   if (!cmd) return overview();
 
+  if ('retry-setup' in args.flags && cmd !== 'adopt') throw new LaneError('Use `agentlanes adopt --retry-setup` inside the affected lane.');
   switch (cmd) {
     case 'adopt': {
+      if ('retry-setup' in args.flags) {
+        if (args.flags['retry-setup'] !== true || pos.length > 1 || Object.keys(args.flags).some((f) => !['retry-setup', 'quiet', 'json'].includes(f)) || args.rest) {
+          throw new LaneError('Use --retry-setup alone or with --json or --quiet.');
+        }
+        const lane = await retrySetup(pos[0], { log, onConfigWarning: printConfigWarning, stdoutToStderr: !!(args.flags.json || args.flags.quiet) });
+        if (args.flags.json) console.log(JSON.stringify(lane, null, 2));
+        else if (!args.flags.quiet) printLane({ lane });
+        return 0;
+      }
       const existing = laneForPath(loadRegistry(), process.cwd());
+      if (existing?.status === 'setup-failed') {
+        throw new LaneError('Lane setup-failed. Fix the problem, then run `agentlanes adopt --retry-setup` to rerun all setup hooks.');
+      }
+      if (existing && existing.status !== 'ready') throw new LaneError(`Lane is ${existing.status}. See \`agentlanes ls\`.`);
       if (existing && existing.status === 'ready') {
         if (args.flags.json) console.log(JSON.stringify(existing, null, 2));
         else if (!args.flags.quiet) printLane({ lane: existing, dryRun: false });
@@ -153,6 +173,7 @@ export async function main(argv) {
         branch: args.flags.branch,
         dryRun: !!args.flags['dry-run'],
         noSetup: !!args.flags['no-setup'],
+        stdoutToStderr: !!args.flags.json,
         log,
       });
       if (args.flags.json) console.log(JSON.stringify(res.lane, null, 2));
@@ -185,7 +206,7 @@ export async function main(argv) {
     }
     case 'info': {
       const lane = findLane(pos[0]);
-      if (args.flags.json) return console.log(JSON.stringify({ ...lane, env: laneEnv(lane, loadConfig(lane.repo)) }, null, 2));
+      if (args.flags.json) return console.log(JSON.stringify({ ...lane, env: lane.ports ? laneEnv(lane, loadConfig(lane.repo)) : undefined }, null, 2));
       printLane({ lane, dryRun: false });
       return 0;
     }
@@ -488,7 +509,7 @@ function doctor() {
   const reg = loadRegistry();
   const missing = reg.lanes.filter((l) => !fs.existsSync(l.path)).length;
   const broken = reg.lanes.filter((l) => l.status && l.status !== 'ready').length;
-  const notes = [missing && `${missing} missing - run \`agentlanes prune\``, broken && `${broken} unfinished - remove with \`agentlanes rm\``].filter(Boolean);
+  const notes = [missing && `${missing} missing - run \`agentlanes prune\``, broken && `${broken} unfinished - check \`agentlanes ls\``].filter(Boolean);
   check('registry', !notes.length, `${reg.lanes.length} lane(s)${notes.length ? ', ' + notes.join(', ') : ''}  ${C.dim(homeDir())}`);
   console.log(rows.join('\n'));
   return 0;
@@ -505,6 +526,7 @@ const CMD_HELP = {
   ], ['agentlanes new feat-login --dry-run', 'agentlanes new feat-login', 'agentlanes new fix-cart --base main --run "claude"']],
   adopt: ['agentlanes adopt [name]', 'Set up the worktree you are standing in (made by Cursor, Codex, Conductor, ...). Safe to run twice.', [
     ['--quiet', 'print nothing if the lane already exists'],
+    ['--retry-setup', 'rerun all current setup commands in a setup-failed lane without recopying files'],
   ], ['cd .cursor/worktrees/abc && agentlanes adopt']],
   ls: ['agentlanes ls [options]', 'List the lanes of this repository.', [['--all', 'lanes of every repository'], ['--json', 'machine readable']], ['agentlanes ls', 'agentlanes ls --all']],
   info: ['agentlanes info [name] [--json]', 'Show ports, databases and path of a lane (default: the one you are in).', [], ['agentlanes info', 'agentlanes info feat-login --json']],
