@@ -37,6 +37,25 @@ function cli(cwd, home, args, input) {
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
+test('new emits configuration warnings once and resolves the main checkout once', (t) => {
+  const { root, repo } = setup();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const trace = path.join(root, 'git-trace.jsonl');
+  fs.writeFileSync(path.join(repo, 'agentlanes.json'), JSON.stringify({
+    portBase: 47520, portsPerLane: 4, database: 'none', portbase: 47520,
+  }));
+  const result = spawnSync(process.execPath, [BIN, 'new', 'trace-lane', '--json'], {
+    cwd: repo, encoding: 'utf8',
+    env: { ...process.env, AGENTLANES_HOME: path.join(root, 'home'), NO_COLOR: '1', GIT_TRACE2_EVENT: trace },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal((result.stderr.match(/unknown key "portbase"/g) || []).length, 1);
+  assert.equal(JSON.parse(result.stdout).name, 'trace-lane');
+  const starts = fs.readFileSync(trace, 'utf8').trim().split(/\r?\n/).map(JSON.parse)
+    .filter((event) => event.event === 'start');
+  assert.equal(starts.filter((event) => event.argv?.includes('--git-common-dir')).length, 1);
+});
+
 test('new, ls, run, rm', async () => {
   const { root, repo } = setup();
   const home = path.join(root, 'home');

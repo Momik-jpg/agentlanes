@@ -128,6 +128,7 @@ export async function createLane(name, opts = {}) {
   const log = opts.log || (() => {});
   const repo = mainRepoRoot(opts.cwd);
   const cfg = loadConfig(repo);
+  for (const warning of cfg.warnings) opts.onConfigWarning?.(warning);
   let dir;
   if (opts.adopt) {
     dir = worktreeRoot(opts.cwd);

@@ -146,8 +146,8 @@ export async function main(argv) {
     // falls through
     case 'new':
     case 'create': {
-      warnConfig();
       const res = await createLane(pos[0], {
+        onConfigWarning: printConfigWarning,
         adopt: cmd === 'adopt',
         base: args.flags.base,
         branch: args.flags.branch,
@@ -308,10 +308,14 @@ export async function main(argv) {
   }
 }
 
+function printConfigWarning(warning) {
+  process.stderr.write(C.yellow(`  ! ${warning}\n`));
+}
+
 function warnConfig(repo) {
   try {
-    for (const w of loadConfig(repo || mainRepoRoot()).warnings) process.stderr.write(C.yellow(`  ! ${w}\n`));
-  } catch { /* createLane reports real problems */ }
+    for (const warning of loadConfig(repo).warnings) printConfigWarning(warning);
+  } catch { /* syncLane reports configuration errors. */ }
 }
 
 function shellQuote(v) {
